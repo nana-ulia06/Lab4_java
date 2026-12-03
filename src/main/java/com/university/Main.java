@@ -97,7 +97,7 @@ public class Main {
         enrollmentService.enrollStudent(stud6, 2);
 
         // Попытка записи на несуществующий курс
-        Student stud7 = new Student(107, "Чарльз", "Бэббидж");
+        Student stud7 = new Student(108, "Чарльз", "Бэббидж");
 
         try {
             enrollmentService.enrollStudent(stud7, 999);
