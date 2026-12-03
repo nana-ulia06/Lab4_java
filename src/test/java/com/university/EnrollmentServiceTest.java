@@ -11,6 +11,9 @@ import com.university.service.NotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -40,7 +43,13 @@ class EnrollmentServiceTest {
     void setUp() {
         repository = new InMemoryCourseRepository();
         TestNotificationService notificationService = new TestNotificationService();
-        service = new EnrollmentService(repository, notificationService);
+
+        PrometheusMeterRegistry registry =
+                new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+
+        UniMetrics metrics = new UniMetrics(registry);
+
+        service = new EnrollmentService(repository, notificationService, metrics);
 
         student = new Student(1, "Julian", "Beckham");
         course = new Course(10, "Java", 3);
