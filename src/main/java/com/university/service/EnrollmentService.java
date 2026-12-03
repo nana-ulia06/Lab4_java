@@ -1,5 +1,7 @@
+
 package com.university.service;
 
+import com.university.UniMetrics;
 import com.university.model.Course;
 import com.university.model.Enrollment;
 import com.university.model.Student;
@@ -7,70 +9,95 @@ import com.university.repository.CourseRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-//import java.util.Date; // Нарушение UnusedImports
-
 public class EnrollmentService {
-    private static final Logger log = LoggerFactory.getLogger(EnrollmentService.class);
+
+    private static final Logger log =
+            LoggerFactory.getLogger(EnrollmentService.class);
 
     private final CourseRepository courseRepository;
     private final NotificationService notificationService;
+    private final UniMetrics metrics;
 
-    public EnrollmentService(CourseRepository courseRepository,
-                             NotificationService notificationService) {
+    public EnrollmentService(
+            CourseRepository courseRepository,
+            NotificationService notificationService,
+            UniMetrics metrics) {
+
         this.courseRepository = courseRepository;
         this.notificationService = notificationService;
+        this.metrics = metrics;
     }
 
     /**
      * Записывает студента на курс.
+     *
      * @throws IllegalArgumentException если курс не найден
-     * @throws IllegalStateException если студент уже записан или курс заполнен
+     * @throws IllegalStateException если студент уже записан
+     *                               или курс заполнен
      */
     public Enrollment enrollStudent(Student student, int courseId) {
+
+        // Учитываем каждую попытку записи
+        metrics.incrementAttempts();
+
         log.info("Запрос на запись студента '{}' на курс с id={}",
                 student.getFullName(), courseId);
 
         Course course;
+
         try {
             course = courseRepository.findById(courseId)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Курс с id=" + courseId + " не найден"));
         } catch (IllegalArgumentException e) {
-            log.error("writeln error: {}", e.getMessage());
+            metrics.incrementErrors();
+            log.error("Ошибка записи: {}", e.getMessage());
             throw e;
         }
 
-        // Индивидуальное задание: запрет повторной записи
+        // Проверяем повторную запись
         if (course.isStudentEnrolled(student)) {
+
+            metrics.incrementDuplicates();
+
             String msg = "Студент " + student.getFullName()
                     + " уже записан на курс '" + course.getTitle() + "'";
 
-            log.warn("попытка повторной записи: {}", msg);
+            log.warn("Попытка повторной записи: {}", msg);
 
             notificationService.notify(msg);
             throw new IllegalStateException(msg);
         }
 
+        // Проверяем наличие свободных мест
         if (course.isFull()) {
+
+            metrics.incrementErrors();
+
             String msg = "Курс '" + course.getTitle() + "' заполнен";
 
-            log.warn("попытка записи на заполненный курс: Студент '{}'," +
-                    " Курс '{}'", student.getFullName(), course.getTitle());
+            log.warn("Попытка записи на заполненный курс: {}", msg);
 
             notificationService.notify(msg);
             throw new IllegalStateException(msg);
         }
 
+        // Выполняем запись
         course.addStudent(student);
         courseRepository.save(course);
 
         Enrollment enrollment = new Enrollment(student, course);
 
-        log.info("Студент '{}' успешно записан на курс '{}",
+        // Учитываем успешную запись
+        metrics.incrementSuccess();
+
+        log.info("Студент '{}' успешно записан на курс '{}'",
                 student.getFullName(), course.getTitle());
 
-        notificationService.notify("Студент " + student.getFullName()
-                + " записан на курс '" + course.getTitle() + "'");
+        notificationService.notify(
+                "Студент " + student.getFullName()
+                        + " записан на курс '" + course.getTitle() + "'");
+
         return enrollment;
     }
 
@@ -81,9 +108,10 @@ public class EnrollmentService {
 
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> {
-                    log.error("Ошибка при отмене: Курс с id={} не найден", courseId);
-
-                    return new IllegalArgumentException("Курс с id=" + courseId + " не найден");
+                    log.error("Ошибка при отмене: Курс с id={} не найден",
+                            courseId);
+                    return new IllegalArgumentException(
+                            "Курс с id=" + courseId + " не найден");
                 });
 
         if (!course.isStudentEnrolled(student)) {
@@ -91,7 +119,8 @@ public class EnrollmentService {
             log.warn("Студент '{}' не записан на курс '{}'. Отмена невозможна.",
                     student.getFullName(), course.getTitle());
 
-            throw new IllegalStateException("Студент не записан на курс");
+            throw new IllegalStateException(
+                    "Студент не записан на курс");
         }
 
         course.removeStudent(student);
@@ -100,7 +129,8 @@ public class EnrollmentService {
         log.info("Запись студента '{}' на курс '{}' успешно отменена",
                 student.getFullName(), course.getTitle());
 
-        notificationService.notify("Запись студента " + student.getFullName()
-                + " на курс '" + course.getTitle() + "' отменена");
+        notificationService.notify(
+                "Запись студента " + student.getFullName()
+                        + " на курс '" + course.getTitle() + "' отменена");
     }
 }
