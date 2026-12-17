@@ -94,6 +94,38 @@ class EnrollmentServiceTest {
     }
 
     @Test
+    void shouldRejectEnrollmentWhenCourseIsFull() {
+        Course fullCourse = new Course(20, "Databases", 1);
+        repository.save(fullCourse);
+        Student enrolledStudent = new Student(2, "Marie", "Curie");
+        service.enrollStudent(enrolledStudent, fullCourse.getId());
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> service.enrollStudent(student, fullCourse.getId()));
+
+        assertTrue(exception.getMessage().contains("заполнен"));
+        assertEquals(List.of(enrolledStudent), fullCourse.getEnrolledStudents());
+    }
+
+    @Test
+    void shouldRejectEnrollmentAtStudentLimitEvenWhenCourseHasSpace() {
+        Course secondCourse = new Course(20, "Databases", 3);
+        Course thirdCourse = new Course(30, "Networks", 3);
+        repository.save(secondCourse);
+        repository.save(thirdCourse);
+        service.enrollStudent(student, course.getId());
+        service.enrollStudent(student, secondCourse.getId());
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                () -> service.enrollStudent(student, thirdCourse.getId()));
+
+        assertTrue(exception.getMessage().contains("Достигнут лимит дисциплин"));
+        assertTrue(thirdCourse.getEnrolledStudents().isEmpty());
+    }
+
+    @Test
     void shouldReturnFullNameInLastFirstNameOrder() {
         assertEquals("Beckham Julian", student.getFullName());
     }
