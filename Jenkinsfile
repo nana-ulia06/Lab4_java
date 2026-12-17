@@ -90,7 +90,7 @@ pipeline {
                         credentialsId: 'lab7-enrollment-token',
                         variable: 'ENROLLMENT_ADMIN_TOKEN'
                     )
-                ]),
+                ])
                  script {
                  env.DEPLOY_PENDING = 'verified'
                  }
