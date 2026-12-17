@@ -181,7 +181,7 @@ public class Main {
             log.info("Проверка административной отмены пропущена: ключ не задан");
         }
 
-        log.info("Демонстрация для окружения {} прошла успешно", config.getEnvironment());
+        log.info("ЛР 8 ПРОВЕРКА Демонстрация для окружения {} прошла успешно", config.getEnvironment());
     }
 
     private static void checkEnrollment(
