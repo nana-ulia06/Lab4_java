@@ -90,11 +90,7 @@ pipeline {
                         credentialsId: 'lab7-enrollment-token',
                         variable: 'ENROLLMENT_ADMIN_TOKEN'
                     )
-                ])
-                 script {
-                 env.DEPLOY_PENDING = 'verified'
-                 }
-                 {
+                ]) {
                     sh '''
                         set +x
 
@@ -111,6 +107,10 @@ pipeline {
                         java "-Dapp.config=$DEPLOY_DIR/config/${ENVIRONMENT}.properties" \
                             -jar "$DEPLOY_DIR/application.jar" --demo
                     '''
+                }
+
+                script {
+                    env.DEPLOY_PENDING = 'verified'
                 }
             }
         }
