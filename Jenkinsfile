@@ -13,6 +13,10 @@ pipeline {
         )
     }
 
+    options {
+        disableConcurrentBuilds()
+    }
+
     stages {
         stage('Checkout') {
             steps {
@@ -42,28 +46,40 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                sh '''
-                    set -eu
+                script {
+                    env.DEPLOY_PENDING = sh(
+                        returnStdout: true,
+                        script: '''
+                            set -eu
+                            test -s target/proj2-1.0-SNAPSHOT.jar
+                            test -r config/dev.properties
+                            test -r config/test.properties
+                            mkdir -p "$DEPLOY_DIR/config" "$DEPLOY_DIR/backup/config"
 
-                    archive=target/proj2-1.0-SNAPSHOT.jar
-                    test -s "$archive"
-                    test -r config/dev.properties
-                    test -r config/test.properties
+                            if [ -f "$DEPLOY_DIR/application.jar" ]; then
+                                cp "$DEPLOY_DIR/application.jar" "$DEPLOY_DIR/backup/previous-application.jar"
+                                cp "$DEPLOY_DIR/config/dev.properties" "$DEPLOY_DIR/backup/config/"
+                                cp "$DEPLOY_DIR/config/test.properties" "$DEPLOY_DIR/backup/config/"
+                                echo restore
+                            else
+                                echo first
+                            fi
+                        '''
+                    ).trim()
 
-                    mkdir -p "$DEPLOY_DIR/config" "$DEPLOY_DIR/backup"
+                    sh '''
+                        set -eu
+                        archive=target/proj2-1.0-SNAPSHOT.jar
 
-                    if [ -f "$DEPLOY_DIR/application.jar" ]; then
-                        cp "$DEPLOY_DIR/application.jar" "$DEPLOY_DIR/backup/previous-application.jar"
-                    fi
+                        cp "$archive" "$DEPLOY_DIR/application.jar"
+                        cp config/dev.properties config/test.properties "$DEPLOY_DIR/config/"
 
-                    cp "$archive" "$DEPLOY_DIR/application.jar"
-                    cp config/dev.properties config/test.properties "$DEPLOY_DIR/config/"
-
-                    cmp "$archive" "$DEPLOY_DIR/application.jar"
-                    cmp config/dev.properties "$DEPLOY_DIR/config/dev.properties"
-                    cmp config/test.properties "$DEPLOY_DIR/config/test.properties"
-                    echo "JAR и обе конфигурации скопированы в $DEPLOY_DIR"
-                '''
+                        cmp "$archive" "$DEPLOY_DIR/application.jar"
+                        cmp config/dev.properties "$DEPLOY_DIR/config/dev.properties"
+                        cmp config/test.properties "$DEPLOY_DIR/config/test.properties"
+                        echo "JAR и обе конфигурации скопированы в $DEPLOY_DIR"
+                    '''
+                }
             }
         }
 
@@ -74,7 +90,11 @@ pipeline {
                         credentialsId: 'lab7-enrollment-token',
                         variable: 'ENROLLMENT_ADMIN_TOKEN'
                     )
-                ]) {
+                ]),
+                 script {
+                 env.DEPLOY_PENDING = 'verified'
+                 }
+                 {
                     sh '''
                         set +x
 
@@ -98,6 +118,36 @@ pipeline {
         stage('Publish JUnit Report') {
             steps {
                 junit 'target/surefire-reports/*.xml'
+            }
+        }
+    }
+
+    post {
+        failure {
+            script {
+                if (env.DEPLOY_PENDING == 'restore') {
+                    sh '''
+                        set -eu
+                        cp "$DEPLOY_DIR/backup/previous-application.jar" "$DEPLOY_DIR/application.jar"
+                        cp "$DEPLOY_DIR/backup/config/dev.properties" "$DEPLOY_DIR/config/"
+                        cp "$DEPLOY_DIR/backup/config/test.properties" "$DEPLOY_DIR/config/"
+
+                        cmp "$DEPLOY_DIR/backup/previous-application.jar" "$DEPLOY_DIR/application.jar"
+                        cmp "$DEPLOY_DIR/backup/config/dev.properties" "$DEPLOY_DIR/config/dev.properties"
+                        cmp "$DEPLOY_DIR/backup/config/test.properties" "$DEPLOY_DIR/config/test.properties"
+
+                        echo "Откат выполнен. JAR и конфигурации совпадают с резервной копией"
+                        sha256sum "$DEPLOY_DIR/backup/previous-application.jar" "$DEPLOY_DIR/application.jar"
+                    '''
+                } else if (env.DEPLOY_PENDING == 'first') {
+                    sh '''
+                        set -eu
+                        rm -f "$DEPLOY_DIR/application.jar" \
+                            "$DEPLOY_DIR/config/dev.properties" \
+                            "$DEPLOY_DIR/config/test.properties"
+                        echo "Предыдущей версии нет. Файлы неудачного первого развертывания удалены"
+                    '''
+                }
             }
         }
     }
