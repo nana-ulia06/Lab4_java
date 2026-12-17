@@ -17,14 +17,21 @@ public class EnrollmentService {
     private final NotificationService notificationService;
     private final UniMetrics metrics;
 
+    private final int maxCoursesPerStudent;
+    private final String adminToken;
+
     public EnrollmentService(
             CourseRepository courseRepository,
             NotificationService notificationService,
-            UniMetrics metrics) {
+            UniMetrics metrics,
+            int maxCoursesPerStudent,
+            String adminToken) {
 
         this.courseRepository = courseRepository;
         this.notificationService = notificationService;
         this.metrics = metrics;
+        this.maxCoursesPerStudent = maxCoursesPerStudent;
+        this.adminToken = adminToken;
     }
 
     /**
@@ -81,6 +88,23 @@ public class EnrollmentService {
             throw new IllegalStateException(msg);
         }
 
+        //lab7
+        long enrolledCourseCount = courseRepository.findAll().stream()
+                .filter(existingCourse -> existingCourse.isStudentEnrolled(student))
+                .count();
+
+        if (enrolledCourseCount >= maxCoursesPerStudent) {
+            metrics.incrementErrors();
+
+            String message = "Достигнут лимит дисциплин для студента "
+                    + student.getFullName() + " (" + maxCoursesPerStudent + ")";
+
+            log.warn("Отказ в записи: {}", message);
+            notificationService.notify(message);
+            throw new IllegalStateException(message);
+        }
+        //lab7
+
         // Выполняем запись
         course.addStudent(student);
         courseRepository.save(course);
@@ -98,6 +122,14 @@ public class EnrollmentService {
                         + " записан на курс '" + course.getTitle() + "'");
 
         return enrollment;
+    }
+
+    public void cancelEnrollmentAsAdmin(Student student, int courseId, String providedToken) {
+        if (adminToken == null || adminToken.isBlank() || !adminToken.equals(providedToken)) {
+            throw new SecurityException("Отмена записи отклонена: неверный ключ администратора");
+        }
+
+        cancelEnrollment(student, courseId);
     }
 
     public void cancelEnrollment(Student student, int courseId) {

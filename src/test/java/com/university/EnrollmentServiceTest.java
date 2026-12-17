@@ -49,7 +49,7 @@ class EnrollmentServiceTest {
 
         UniMetrics metrics = new UniMetrics(registry);
 
-        service = new EnrollmentService(repository, notificationService, metrics);
+        service = new EnrollmentService(repository, notificationService, metrics, 2, null);
 
         student = new Student(1, "Julian", "Beckham");
         course = new Course(10, "Java", 3);
