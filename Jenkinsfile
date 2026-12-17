@@ -1,6 +1,10 @@
 pipeline {
     agent any
 
+    environment {
+        DEPLOY_DIR = '/var/jenkins_home/deploy/proj2-lab8'
+    }
+
     parameters {
         choice(
             name: 'ENVIRONMENT',
@@ -17,7 +21,7 @@ pipeline {
         }
         stage('Build') {
             steps {
-                sh 'mvn compile'
+                sh 'mvn clean compile'
             }
         }
         stage('Static Analysis') {
@@ -36,7 +40,34 @@ pipeline {
             }
         }
 
-        stage('Configuration Check') {
+        stage('Deploy') {
+            steps {
+                sh '''
+                    set -eu
+
+                    archive=target/proj2-1.0-SNAPSHOT.jar
+                    test -s "$archive"
+                    test -r config/dev.properties
+                    test -r config/test.properties
+
+                    mkdir -p "$DEPLOY_DIR/config" "$DEPLOY_DIR/backup"
+
+                    if [ -f "$DEPLOY_DIR/application.jar" ]; then
+                        cp "$DEPLOY_DIR/application.jar" "$DEPLOY_DIR/backup/previous-application.jar"
+                    fi
+
+                    cp "$archive" "$DEPLOY_DIR/application.jar"
+                    cp config/dev.properties config/test.properties "$DEPLOY_DIR/config/"
+
+                    cmp "$archive" "$DEPLOY_DIR/application.jar"
+                    cmp config/dev.properties "$DEPLOY_DIR/config/dev.properties"
+                    cmp config/test.properties "$DEPLOY_DIR/config/test.properties"
+                    echo "JAR и обе конфигурации скопированы в $DEPLOY_DIR"
+                '''
+            }
+        }
+
+        stage('Run and Verify') {
             steps {
                 withCredentials([
                     string(
@@ -57,8 +88,8 @@ pipeline {
                             exit 1
                         fi
 
-                        java "-Dapp.config=config/${ENVIRONMENT}.properties" \
-                            -jar target/proj2-1.0-SNAPSHOT.jar --demo
+                        java "-Dapp.config=$DEPLOY_DIR/config/${ENVIRONMENT}.properties" \
+                            -jar "$DEPLOY_DIR/application.jar" --demo
                     '''
                 }
             }
